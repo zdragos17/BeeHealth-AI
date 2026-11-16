@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+:root {
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: #28251f;
+    background: #fffaf0;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+
+    --bee-ink: #28251f;
+    --bee-ink-soft: #514b41;
+    --bee-honey: #e5a400;
+    --bee-honey-dark: #bd7c00;
+    --bee-honey-pale: #fff1c8;
+    --bee-cream: #fffaf0;
+    --bee-paper: #ffffff;
+    --bee-muted: #777166;
+    --bee-line: #e9e2d4;
+    --bee-green: #557c57;
+    --bee-red: #b94a3b;
+    --bee-radius: 22px;
+    --bee-shadow: 0 18px 48px rgb(44 36 17 / 9%);
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    min-width: 320px;
+    min-height: 100vh;
+    margin: 0;
+    background: var(--bee-cream);
+    color: var(--bee-ink);
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+}
+
+button,
+a {
+    -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+    outline: 3px solid rgb(229 164 0 / 55%);
+    outline-offset: 3px;
+}
+
+::selection {
+    color: var(--bee-ink);
+    background: #ffe39a;
+}

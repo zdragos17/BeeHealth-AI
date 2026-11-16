@@ -1,0 +1,26 @@
+# Java / Spring Boot
+target/
+.mvn/
+*.jar
+.idea/
+*.iml
+application.properties
+application-*.properties
+
+# React / Node
+node_modules/
+dist/
+build/
+.env
+
+# Python / ML
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# OS / Diverse
+.DS_Store
+Thumbs.db
+*.wav
