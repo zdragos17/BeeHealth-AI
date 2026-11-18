@@ -1,18 +1,31 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Plus, Syringe, ClipboardList, Calendar, Activity, Droplets, X as XIcon } from 'lucide-react';
+import {
+    ArrowLeft,
+    Syringe,
+    ClipboardList,
+    Calendar,
+    Activity,
+    Droplets,
+    Thermometer,
+    Cpu,
+    RefreshCw,
+    X as XIcon
+} from 'lucide-react';
 import api from '../services/api';
 
 export default function HiveDetails() {
     const { id } = useParams();
     const navigate = useNavigate();
 
+    const [hiveInfo, setHiveInfo] = useState(null);
     const [timeline, setTimeline] = useState([]);
+    const [sensorReadings, setSensorReadings] = useState([]);
     const [loading, setLoading] = useState(true);
 
     const [isInspectionModalOpen, setIsInspectionModalOpen] = useState(false);
     const [isTreatmentModalOpen, setIsTreatmentModalOpen] = useState(false);
-    const [isHarvestModalOpen, setIsHarvestModalOpen] = useState(false); // Modal nou pt miere
+    const [isHarvestModalOpen, setIsHarvestModalOpen] = useState(false);
 
     const getLocalDatetime = () => {
         const now = new Date();
@@ -31,12 +44,25 @@ export default function HiveDetails() {
     const fetchActivity = async () => {
         setLoading(true);
         try {
-            // Aducem acum Inspecțiile, Tratamentele ȘI Recoltele
-            const [inspectionsRes, treatmentsRes, harvestsRes] = await Promise.all([
+            // 1. Verificăm întâi detaliile stupului (inclusiv dacă are Raspberry Pi conectat)
+            const hivesRes = await api.get('/hives');
+            const currentHive = (hivesRes.data || []).find(h => String(h.id) === String(id)) || null;
+            setHiveInfo(currentHive);
+
+            const isConnected = Boolean(currentHive?.raspberryConnected);
+
+            // 2. Aducem datele de senzori DOAR dacă stupul este legat la Raspberry Pi
+            const [inspectionsRes, treatmentsRes, harvestsRes, sensorsRes] = await Promise.all([
                 api.get(`/inspections/hive/${id}`),
                 api.get(`/treatments/hive/${id}`),
-                api.get(`/harvests/hive/${id}`)
+                api.get(`/harvests/hive/${id}`),
+                isConnected ? api.get(`/sensors/hive/${id}`).catch(() => ({ data: [] })) : Promise.resolve({ data: [] })
             ]);
+
+            const sortedSensors = isConnected
+                ? [...(sensorsRes.data || [])].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+                : [];
+            setSensorReadings(sortedSensors);
 
             const formattedInspections = inspectionsRes.data.map(item => ({
                 ...item, activityType: 'INSPECTION', sortDate: item.inspectionDate
@@ -50,8 +76,16 @@ export default function HiveDetails() {
                 ...item, activityType: 'HARVEST', sortDate: item.harvestDate
             }));
 
-            const combined = [...formattedInspections, ...formattedTreatments, ...formattedHarvests]
-                .sort((a, b) => new Date(b.sortDate) - new Date(a.sortDate));
+            const formattedSensors = sortedSensors.map(item => ({
+                ...item, activityType: 'SENSOR', sortDate: item.timestamp
+            }));
+
+            const combined = [
+                ...formattedInspections,
+                ...formattedTreatments,
+                ...formattedHarvests,
+                ...formattedSensors
+            ].sort((a, b) => new Date(b.sortDate) - new Date(a.sortDate));
 
             setTimeline(combined);
         } catch (error) {
@@ -99,6 +133,9 @@ export default function HiveDetails() {
         return new Intl.DateTimeFormat('ro-RO', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date);
     };
 
+    const isPiConnected = Boolean(hiveInfo?.raspberryConnected);
+    const latestSensor = sensorReadings[0] || null;
+
     return (
         <div className="bee-workspace min-h-screen bg-gray-50 p-6 relative">
             <div className="max-w-4xl mx-auto">
@@ -119,7 +156,66 @@ export default function HiveDetails() {
                     </div>
                 </div>
 
-                <h2 className="text-2xl font-bold text-gray-800 mb-6">Fișă Stup #{id} - Istoric Intervenții</h2>
+                {/* Panoul de telemetrie apare DOAR dacă stupul este legat la Raspberry Pi */}
+                {isPiConnected && (
+                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-8">
+                        <div className="flex items-center justify-between mb-4">
+                            <div className="flex items-center gap-2">
+                                <Cpu className="w-5 h-5 text-indigo-600" />
+                                <h3 className="text-lg font-bold text-gray-800">Telemetrie Ambientală (Nod IoT)</h3>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={fetchActivity}
+                                className="flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-indigo-600 bg-gray-100 hover:bg-indigo-50 px-3 py-1.5 rounded-lg transition"
+                            >
+                                <RefreshCw className="w-3.5 h-3.5" /> Actualizează
+                            </button>
+                        </div>
+
+                        {latestSensor ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <div className="bg-orange-50/70 border border-orange-100 rounded-xl p-4 flex items-center gap-3">
+                                    <div className="p-2.5 bg-orange-100 text-orange-600 rounded-lg">
+                                        <Thermometer className="w-6 h-6" />
+                                    </div>
+                                    <div>
+                                        <span className="text-xs text-gray-500 block">Temperatură cuib</span>
+                                        <strong className="text-xl font-black text-gray-800">{latestSensor.temperature} °C</strong>
+                                    </div>
+                                </div>
+
+                                <div className="bg-sky-50/70 border border-sky-100 rounded-xl p-4 flex items-center gap-3">
+                                    <div className="p-2.5 bg-sky-100 text-sky-600 rounded-lg">
+                                        <Droplets className="w-6 h-6" />
+                                    </div>
+                                    <div>
+                                        <span className="text-xs text-gray-500 block">Umiditate internă</span>
+                                        <strong className="text-xl font-black text-gray-800">{latestSensor.humidity} %</strong>
+                                    </div>
+                                </div>
+
+                                <div className="bg-indigo-50/70 border border-indigo-100 rounded-xl p-4 flex items-center gap-3">
+                                    <div className="p-2.5 bg-indigo-100 text-indigo-600 rounded-lg">
+                                        <Activity className="w-6 h-6" />
+                                    </div>
+                                    <div>
+                                        <span className="text-xs text-gray-500 block">Ultima citire</span>
+                                        <strong className="text-sm font-bold text-gray-800">{formatDate(latestSensor.timestamp)}</strong>
+                                    </div>
+                                </div>
+                            </div>
+                        ) : (
+                            <p className="text-sm text-gray-500">
+                                Nicio citire de temperatură/umiditate înregistrată încă pentru acest stup.
+                            </p>
+                        )}
+                    </div>
+                )}
+
+                <h2 className="text-2xl font-bold text-gray-800 mb-6">
+                    Fișă {hiveInfo?.name || `Stup #${id}`} - {isPiConnected ? 'Istoric Intervenții și Telemetrie' : 'Istoric Intervenții'}
+                </h2>
 
                 {loading ? (
                     <div className="text-center py-10 text-gray-500">Se încarcă istoricul...</div>
@@ -131,7 +227,6 @@ export default function HiveDetails() {
                 ) : (
                     <div className="space-y-6">
                         {timeline.map((item, index) => {
-                            // Configurăm culorile în funcție de tipul activității
                             let colorClass = 'bg-blue-500';
                             let bgLightClass = 'bg-blue-50 text-blue-600';
                             let Icon = ClipboardList;
@@ -147,10 +242,15 @@ export default function HiveDetails() {
                                 bgLightClass = 'bg-amber-50 text-amber-600';
                                 Icon = Droplets;
                                 title = `Recoltă: ${item.productType}`;
+                            } else if (item.activityType === 'SENSOR') {
+                                colorClass = 'bg-indigo-500';
+                                bgLightClass = 'bg-indigo-50 text-indigo-600';
+                                Icon = Thermometer;
+                                title = 'Citire Senzori IoT (Raspberry Pi)';
                             }
 
                             return (
-                                <div key={index} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex gap-4 relative overflow-hidden hover:shadow-md transition">
+                                <div key={`${item.activityType}-${item.id || index}`} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex gap-4 relative overflow-hidden hover:shadow-md transition">
                                     <div className={`absolute left-0 top-0 bottom-0 w-2 ${colorClass}`}></div>
                                     <div className={`p-3 rounded-full h-fit ${bgLightClass}`}><Icon className="w-6 h-6" /></div>
 
@@ -162,7 +262,6 @@ export default function HiveDetails() {
                                             </div>
                                         </div>
 
-                                        {/* Randare condiționată în funcție de tip */}
                                         {item.activityType === 'INSPECTION' && (
                                             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
                                                 <div><span className="text-xs text-gray-500 block">Matcă vizibilă</span><span className={`font-bold ${item.queenSpotted ? 'text-green-600' : 'text-red-600'}`}>{item.queenSpotted ? 'DA' : 'NU'}</span></div>
@@ -183,6 +282,14 @@ export default function HiveDetails() {
                                             <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mt-4">
                                                 <div><span className="text-xs text-gray-500 block">Cantitate extrasă</span><span className="font-bold text-lg">{item.quantityKg} kg</span></div>
                                                 <div className="col-span-2"><span className="text-xs text-gray-500 block">Detalii / Calitate</span><span className="text-sm italic">{item.qualityNotes || '-'}</span></div>
+                                            </div>
+                                        )}
+
+                                        {item.activityType === 'SENSOR' && (
+                                            <div className="grid grid-cols-3 gap-4 mt-4">
+                                                <div><span className="text-xs text-gray-500 block">Temperatură</span><span className="font-bold text-orange-600">{item.temperature} °C</span></div>
+                                                <div><span className="text-xs text-gray-500 block">Umiditate</span><span className="font-bold text-sky-600">{item.humidity} %</span></div>
+                                                <div><span className="text-xs text-gray-500 block">Status matcă</span><span className="font-bold text-gray-800">{item.queenStatus || 'NORMAL'}</span></div>
                                             </div>
                                         )}
                                     </div>
