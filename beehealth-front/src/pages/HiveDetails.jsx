@@ -23,6 +23,12 @@ export default function HiveDetails() {
     const [sensorReadings, setSensorReadings] = useState([]);
     const [loading, setLoading] = useState(true);
 
+    // State pentru media temperaturii pe interval ales de utilizator
+    const [avgTimeValue, setAvgTimeValue] = useState(24);
+    const [avgTimeUnit, setAvgTimeUnit] = useState('hours'); // 'hours' | 'days'
+    const [averageTemp, setAverageTemp] = useState(null);
+    const [loadingAvg, setLoadingAvg] = useState(false);
+
     const [isInspectionModalOpen, setIsInspectionModalOpen] = useState(false);
     const [isTreatmentModalOpen, setIsTreatmentModalOpen] = useState(false);
     const [isHarvestModalOpen, setIsHarvestModalOpen] = useState(false);
@@ -37,21 +43,44 @@ export default function HiveDetails() {
     const [newTreatment, setNewTreatment] = useState({ treatmentName: '', diseaseTarget: '', dosage: '', applicationDate: getLocalDatetime() });
     const [newHarvest, setNewHarvest] = useState({ productType: 'Miere Salcâm', quantityKg: '', qualityNotes: '', harvestDate: getLocalDatetime() });
 
+    const isPiConnected = Boolean(hiveInfo?.raspberryConnected);
+
     useEffect(() => {
         fetchActivity();
     }, [id]);
 
+    useEffect(() => {
+        if (isPiConnected) {
+            fetchAverageTemp(avgTimeValue, avgTimeUnit);
+        }
+    }, [id, isPiConnected, avgTimeValue, avgTimeUnit]);
+
+    const fetchAverageTemp = async (val = avgTimeValue, unit = avgTimeUnit) => {
+        const numericVal = Math.max(1, parseInt(val, 10) || 1);
+        const totalHours = unit === 'days' ? numericVal * 24 : numericVal;
+        setLoadingAvg(true);
+        try {
+            const res = await api.get(`/sensors/hive/${id}/average`, {
+                params: { hours: totalHours }
+            });
+            setAverageTemp(res.data?.averageTemperature ?? null);
+        } catch (error) {
+            console.error("Eroare la calculul temperaturii medii:", error);
+            setAverageTemp(null);
+        } finally {
+            setLoadingAvg(false);
+        }
+    };
+
     const fetchActivity = async () => {
         setLoading(true);
         try {
-            // 1. Verificăm întâi detaliile stupului (inclusiv dacă are Raspberry Pi conectat)
             const hivesRes = await api.get('/hives');
             const currentHive = (hivesRes.data || []).find(h => String(h.id) === String(id)) || null;
             setHiveInfo(currentHive);
 
             const isConnected = Boolean(currentHive?.raspberryConnected);
 
-            // 2. Aducem datele de senzori DOAR dacă stupul este legat la Raspberry Pi
             const [inspectionsRes, treatmentsRes, harvestsRes, sensorsRes] = await Promise.all([
                 api.get(`/inspections/hive/${id}`),
                 api.get(`/treatments/hive/${id}`),
@@ -63,6 +92,10 @@ export default function HiveDetails() {
                 ? [...(sensorsRes.data || [])].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
                 : [];
             setSensorReadings(sortedSensors);
+
+            if (isConnected) {
+                fetchAverageTemp(avgTimeValue, avgTimeUnit);
+            }
 
             const formattedInspections = inspectionsRes.data.map(item => ({
                 ...item, activityType: 'INSPECTION', sortDate: item.inspectionDate
@@ -133,7 +166,6 @@ export default function HiveDetails() {
         return new Intl.DateTimeFormat('ro-RO', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date);
     };
 
-    const isPiConnected = Boolean(hiveInfo?.raspberryConnected);
     const latestSensor = sensorReadings[0] || null;
 
     return (
@@ -174,7 +206,8 @@ export default function HiveDetails() {
                         </div>
 
                         {latestSensor ? (
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                {/* 1. Temperatura curentă */}
                                 <div className="bg-orange-50/70 border border-orange-100 rounded-xl p-4 flex items-center gap-3">
                                     <div className="p-2.5 bg-orange-100 text-orange-600 rounded-lg">
                                         <Thermometer className="w-6 h-6" />
@@ -185,6 +218,41 @@ export default function HiveDetails() {
                                     </div>
                                 </div>
 
+                                {/* 2. Temperatura medie pe intervalul ales */}
+                                <div className="bg-amber-50/70 border border-amber-200/70 rounded-xl p-4 flex flex-col justify-between gap-2">
+                                    <div className="flex items-center justify-between gap-1">
+                                        <span className="text-xs font-medium text-gray-600">Medie pe:</span>
+                                        <div className="flex items-center gap-1">
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                max="365"
+                                                value={avgTimeValue}
+                                                onChange={(e) => setAvgTimeValue(e.target.value)}
+                                                className="w-12 px-1.5 py-0.5 text-xs font-bold text-gray-800 bg-white border border-amber-300 rounded focus:outline-none focus:ring-1 focus:ring-amber-500"
+                                            />
+                                            <select
+                                                value={avgTimeUnit}
+                                                onChange={(e) => setAvgTimeUnit(e.target.value)}
+                                                className="px-1.5 py-0.5 text-xs font-medium text-gray-700 bg-white border border-amber-300 rounded focus:outline-none focus:ring-1 focus:ring-amber-500"
+                                            >
+                                                <option value="hours">ore</option>
+                                                <option value="days">zile</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <strong className="text-xl font-black text-amber-700">
+                                            {loadingAvg
+                                                ? '...'
+                                                : averageTemp !== null
+                                                    ? `${averageTemp} °C`
+                                                    : 'Fără date'}
+                                        </strong>
+                                    </div>
+                                </div>
+
+                                {/* 3. Umiditatea internă */}
                                 <div className="bg-sky-50/70 border border-sky-100 rounded-xl p-4 flex items-center gap-3">
                                     <div className="p-2.5 bg-sky-100 text-sky-600 rounded-lg">
                                         <Droplets className="w-6 h-6" />
@@ -195,6 +263,7 @@ export default function HiveDetails() {
                                     </div>
                                 </div>
 
+                                {/* 4. Ultima citire */}
                                 <div className="bg-indigo-50/70 border border-indigo-100 rounded-xl p-4 flex items-center gap-3">
                                     <div className="p-2.5 bg-indigo-100 text-indigo-600 rounded-lg">
                                         <Activity className="w-6 h-6" />

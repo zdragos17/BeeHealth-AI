@@ -28,4 +28,19 @@ public class SensorController {
     public List<SensorData> getHistoryByHive(@PathVariable Long hiveId, Authentication authentication) {
         return sensorDataService.getSensorHistory(hiveId, authentication.getName());
     }
+    @GetMapping("/hive/{hiveId}/average")
+    public org.springframework.http.ResponseEntity<java.util.Map<String, Object>> getAverageTemperature(
+            @PathVariable Long hiveId,
+            @RequestParam(defaultValue = "24") int hours,
+            org.springframework.security.core.Authentication authentication) {
+
+        Double avgTemp = sensorDataService.getAverageTemperature(hiveId, hours, authentication.getName());
+
+        java.util.Map<String, Object> response = new java.util.HashMap<>();
+        response.put("hiveId", hiveId);
+        response.put("hours", hours);
+        response.put("averageTemperature", avgTemp);
+
+        return org.springframework.http.ResponseEntity.ok(response);
+    }
 }

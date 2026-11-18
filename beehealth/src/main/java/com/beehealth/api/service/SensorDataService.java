@@ -35,4 +35,10 @@ public class SensorDataService {
         }
         return sensorDataRepository.findByHiveIdAndHiveApiaryUserEmailOrderByTimestampDesc(hiveId, email);
     }
+    public Double getAverageTemperature(Long hiveId, int hours, String email) {
+        int safeHours = Math.max(1, hours);
+        java.time.LocalDateTime startDate = java.time.LocalDateTime.now().minusHours(safeHours);
+        Double avg = sensorDataRepository.getAverageTemperatureForHiveSince(hiveId, email, startDate);
+        return avg != null ? Math.round(avg * 100.0) / 100.0 : null;
+    }
 }
