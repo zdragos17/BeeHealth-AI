@@ -15,7 +15,7 @@ import {
     X,
 } from 'lucide-react';
 import api from '../services/api';
-import './Dashboard.css';
+import '../styles/Dashboard.css';
 
 export default function Dashboard() {
     const navigate = useNavigate();

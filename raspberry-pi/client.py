@@ -1,26 +1,27 @@
-import random
 import subprocess
 import time
 import requests
 
-SERVER_IP = "192.168.0.103"
+SERVER_IP = "192.168.0.101"
 BASE_URL = f"http://{SERVER_IP}:8080/api/v1"
 
 USER_EMAIL = "dragos@student.utcluj.ro"
-USER_PASSWORD = "PAROLA_TA"
+USER_PASSWORD = "caine1234"
 
-# Intervalul de scanare automată: 1800 secunde = 30 de minute
-AUTO_SCAN_INTERVAL = 1800
+AUDIO_SCAN_INTERVAL = 1800
+TELEMETRY_INTERVAL = 1800
 
-# Pune False când conectezi senzorul fizic SHT31 / BME280 pe I2C
-SIMULATED_SENSOR = True
+TEMP_PATH = "/sys/bus/iio/devices/iio:device0/in_temp_input"
+HUM_PATH = "/sys/bus/iio/devices/iio:device0/in_humidityrelative_input"
 
 session = requests.Session()
+
 
 def get_csrf_header():
     res = session.get(f"{BASE_URL}/auth/csrf", timeout=5)
     res.raise_for_status()
     return {"X-XSRF-TOKEN": res.json().get("token")}
+
 
 def login():
     headers = get_csrf_header()
@@ -36,6 +37,7 @@ def login():
     print(f"[EROARE AUTH] {res.status_code}: {res.text}")
     return False
 
+
 def get_linked_hive():
     res = session.get(f"{BASE_URL}/hives", timeout=5)
     if res.status_code == 200:
@@ -44,24 +46,28 @@ def get_linked_hive():
                 return h
     return None
 
+
 def read_sensors():
-    if SIMULATED_SENSOR:
-        # Folosim temperatura reală a procesorului Pi ca sursă fizică de variație
+    for attempt in range(5):
         try:
-            out = subprocess.check_output(["vcgencmd", "measure_temp"]).decode()
-            cpu_temp = float(out.replace("temp=", "").replace("'C\n", ""))
-            # Mapăm variația CPU-ului în intervalul biologic al cuibului (34.2°C - 35.6°C)
-            temp = round(34.2 + ((cpu_temp % 10) / 10.0) * 1.4 + random.uniform(-0.1, 0.1), 1)
-        except Exception:
-            temp = round(random.uniform(34.4, 35.4), 1)
-        humidity = round(random.uniform(56.0, 64.0), 1)
-        return temp, humidity
-    else:
-        # Aici vei pune citirea reală I2C când conectezi senzorul fizic
-        return 35.0, 60.0
+            with open(TEMP_PATH, "r") as f_temp:
+                temp = round(int(f_temp.read().strip()) / 1000.0, 1)
+            with open(HUM_PATH, "r") as f_hum:
+                hum = round(int(f_hum.read().strip()) / 1000.0, 1)
+            return temp, hum
+        except OSError as e:
+            print(f"[DHT11] Reîncerc citirea ({attempt + 1}/5): {e}")
+            time.sleep(2.2)
+    raise RuntimeError("Nu s-a putut citi senzorul DHT11 după 5 încercări.")
+
 
 def send_sensor_data(hive):
-    temp, hum = read_sensors()
+    try:
+        temp, hum = read_sensors()
+    except Exception as e:
+        print(f"[EROARE CITIRE SENZOR] {e}")
+        return
+
     hive_id = hive["id"]
     queen_status = hive.get("queenStatus") or "NORMAL"
 
@@ -77,12 +83,13 @@ def send_sensor_data(hive):
         timeout=10
     )
     if res.status_code == 200:
-        print(f"[SENZORI] Stup #{hive_id} -> Temp: {temp}°C | Umiditate: {hum}% | Status: {queen_status}")
+        print(f"[SENZORI DHT11] Stup #{hive_id} -> Temp: {temp}°C | Umiditate: {hum}% | Status: {queen_status}")
     elif res.status_code in (401, 403):
         print("[AUTH] Sesiune expirată la telemetrie, mă reloghez...")
         login()
     else:
         print(f"[EROARE SENZORI] {res.status_code}: {res.text}")
+
 
 def record_and_send(hive, trigger_source="AUTO"):
     hive_id = hive["id"]
@@ -106,40 +113,44 @@ def record_and_send(hive, trigger_source="AUTO"):
     if res.status_code == 200:
         data = res.json()
         print(f"[REZULTAT AI] Status: {data.get('status')} | Confidence: {data.get('confidence')} | Alertă creată: {data.get('alertCreated')}")
-        # După analiza audio, trimitem și citirea de temperatură/umiditate
-        updated_hive = get_linked_hive() or hive
-        send_sensor_data(updated_hive)
     elif res.status_code in (401, 403):
         print("[AUTH] Sesiune expirată, mă reloghez...")
         login()
     else:
         print(f"[EROARE AI] {res.status_code}: {res.text}")
 
+
 if __name__ == "__main__":
-    print("=== BeeHealth AI - Nod IoT (Audio CNN + Telemetrie Senzori) ===")
+    print("=== BeeHealth AI - Nod IoT (Audio CNN + Senzor DHT11) ===")
     if login():
-        # Trimitem o primă citire de senzori la pornire ca să apară imediat în DB
         initial_hive = get_linked_hive()
         if initial_hive:
             send_sensor_data(initial_hive)
 
-        last_auto_scan = time.time()
+        last_audio_scan = time.time()
+        last_telemetry_scan = time.time()
+
         while True:
             try:
                 hive = get_linked_hive()
                 if hive:
                     now = time.time()
 
-                    # 1. Verificăm comanda live din React ("AI Audio (Live Pi)")
                     cmd_res = session.get(f"{BASE_URL}/hives/{hive['id']}/check-pi-command", timeout=5)
                     if cmd_res.status_code == 200 and cmd_res.json().get("record"):
                         record_and_send(hive, trigger_source="WEB_LIVE")
-                        last_auto_scan = time.time()
+                        updated_hive = get_linked_hive() or hive
+                        send_sensor_data(updated_hive)
+                        last_audio_scan = time.time()
+                        last_telemetry_scan = time.time()
 
-                    # 2. Scanare automată completă (audio + senzori) la 30 de minute
-                    elif now - last_auto_scan >= AUTO_SCAN_INTERVAL:
-                        record_and_send(hive, trigger_source="AUTO_30MIN")
-                        last_auto_scan = time.time()
+                    if now - last_audio_scan >= AUDIO_SCAN_INTERVAL:
+                        record_and_send(hive, trigger_source="AUTO_AUDIO_30MIN")
+                        last_audio_scan = time.time()
+
+                    if now - last_telemetry_scan >= TELEMETRY_INTERVAL:
+                        send_sensor_data(hive)
+                        last_telemetry_scan = time.time()
 
                 time.sleep(2)
             except KeyboardInterrupt:

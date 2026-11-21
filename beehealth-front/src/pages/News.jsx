@@ -1,14 +1,32 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, BookOpen, ExternalLink, Search } from 'lucide-react';
 import newsArticles from '../data/newsArticles';
-import './News.css';
+import api from '../services/api';
+import '../styles/News.css';
 
 const categories = ['Toate', ...new Set(newsArticles.map((article) => article.category))];
 
 export default function News() {
     const [activeCategory, setActiveCategory] = useState('Toate');
     const [searchText, setSearchText] = useState('');
+    const [isAuthenticated, setIsAuthenticated] = useState(null);
+
+    useEffect(() => {
+        let isCurrent = true;
+
+        api.get('/users/me')
+            .then(() => {
+                if (isCurrent) setIsAuthenticated(true);
+            })
+            .catch(() => {
+                if (isCurrent) setIsAuthenticated(false);
+            });
+
+        return () => {
+            isCurrent = false;
+        };
+    }, []);
 
     const filteredArticles = useMemo(() => {
         const query = searchText.trim().toLocaleLowerCase('ro');
@@ -130,13 +148,15 @@ export default function News() {
                 </p>
             </section>
 
-            <section className="news-cta">
-                <div>
-                    <span className="news-eyebrow">DIN INFORMAȚIE, ÎN ACȚIUNE</span>
-                    <h2>Ai grijă de stupina ta<br />cu BeeHealth.</h2>
-                </div>
-                <Link className="home-button home-button--honey" to="/register">Descoperă aplicația <ArrowUpRight size={16} /></Link>
-            </section>
+            {isAuthenticated === false && (
+                <section className="news-cta">
+                    <div>
+                        <span className="news-eyebrow">DIN INFORMAȚIE, ÎN ACȚIUNE</span>
+                        <h2>Ai grijă de stupina ta<br />cu BeeHealth.</h2>
+                    </div>
+                    <Link className="home-button home-button--honey" to="/register">Descoperă aplicația <ArrowUpRight size={16} /></Link>
+                </section>
+            )}
         </main>
     );
 }

@@ -1,3 +1,14 @@
+.app-shell {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background-color: #fbf7ed;
+}
+
+.app-main {
+    flex: 1;
+}
+
 .site-header {
     position: relative;
     z-index: 20;
@@ -253,134 +264,30 @@
     font-size: 12px;
 }
 
-/* Subtle palette alignment for the existing Tailwind-based app screens. */
-.min-h-screen.bg-gray-50 {
-    background-color: #fbf7ed;
+.site-footer {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 16px;
+    padding: 26px clamp(20px, 5vw, 76px);
+    border-top: 1px solid rgb(40 37 31 / 8%);
+    background: #fbf7ed;
+    color: var(--bee-muted, #777166);
+    font-size: 13px;
 }
 
-.rounded-2xl.border.bg-white {
-    border-color: #e9e2d4;
-    box-shadow: 0 10px 30px rgb(44 36 17 / 5%);
+.site-footer .site-brand {
+    justify-self: start;
 }
 
-.bg-amber-500.text-white,
-.bg-amber-600.text-white {
-    color: #29251d;
-    font-weight: 800;
+.site-footer p {
+    margin: 0;
+    text-align: center;
 }
 
-.bg-amber-500.text-white:hover,
-.bg-amber-600.text-white:hover {
-    background-color: #f0b820;
-}
-
-/* Shared visual language for the functional pages. */
-.bee-workspace {
-    min-height: calc(100vh - 76px);
-    padding: clamp(24px, 4vw, 52px) clamp(18px, 5vw, 72px) 64px !important;
-    background: #fbf7ed !important;
-}
-
-.bee-workspace > .max-w-5xl {
-    width: min(1160px, 100%);
-    max-width: 1160px;
-    margin-inline: auto;
-}
-
-.bee-workspace > .max-w-4xl {
-    width: min(900px, 100%);
-    max-width: 900px;
-    margin-inline: auto;
-}
-
-.bee-workspace > .max-w-3xl {
-    width: min(768px, 100%);
-    max-width: 768px;
-    margin-inline: auto;
-}
-
-.bee-workspace h1,
-.bee-workspace h2 {
-    color: #28251f;
-    letter-spacing: -.045em;
-}
-
-.bee-workspace h1.text-2xl,
-.bee-workspace h2.text-2xl {
-    font-size: clamp(27px, 3.2vw, 36px);
-    font-weight: 800;
-}
-
-.bee-workspace .bg-white.rounded-2xl,
-.bee-workspace .bg-white.rounded-xl,
-.bee-workspace article.rounded-xl.bg-white {
-    border-color: #e9e2d4;
-    background-color: #fffefa;
-    box-shadow: 0 12px 32px rgb(44 36 17 / 5%);
-}
-
-.bee-workspace .border-gray-100,
-.bee-workspace .border-gray-200 {
-    border-color: #e9e2d4;
-}
-
-.bee-workspace .bg-blue-600 {
-    background-color: #bd7c00;
-    color: #28251f;
-}
-
-.bee-workspace .bg-blue-600:hover {
-    background-color: #a56b00;
-}
-
-.bee-workspace .text-blue-600,
-.bee-workspace .text-blue-500 {
-    color: #a97300;
-}
-
-.bee-workspace .bg-blue-50,
-.bee-workspace .bg-blue-100 {
-    background-color: #fff2cf;
-}
-
-.bee-workspace input:not([type="file"]),
-.bee-workspace select,
-.bee-workspace textarea {
-    border-color: #e4dccb;
-    background-color: #fffefa;
-}
-
-.bee-workspace input:focus,
-.bee-workspace select:focus,
-.bee-workspace textarea:focus {
-    border-color: #d3a933;
-    box-shadow: 0 0 0 3px rgb(229 164 0 / 13%);
-    outline: none;
-}
-
-.bee-workspace .bg-slate-50 {
-    background-color: #f8f4eb;
-}
-
-.bee-workspace .text-gray-500,
-.bee-workspace .text-gray-600 {
-    color: #777166;
-}
-
-.min-h-screen.items-center.bg-amber-50 {
-    background-color: #fbf7ed;
-}
-
-.min-h-screen.items-center.bg-amber-50 > .bg-white {
-    border: 1px solid #e9e2d4;
-    border-radius: 24px;
-    box-shadow: 0 22px 58px rgb(44 36 17 / 10%);
-}
-
-@media (max-width: 620px) {
-    .bee-workspace {
-        padding: 25px 18px 48px !important;
-    }
+.site-footer > span {
+    justify-self: end;
+    white-space: nowrap;
 }
 
 @media (max-width: 1360px) {
@@ -465,6 +372,18 @@
     .site-toast {
         top: 14px;
         right: 14px;
+    }
+
+    .site-footer {
+        display: flex;
+        flex-direction: column;
+        text-align: center;
+        gap: 10px;
+    }
+
+    .site-footer .site-brand,
+    .site-footer > span {
+        justify-self: center;
     }
 }
 

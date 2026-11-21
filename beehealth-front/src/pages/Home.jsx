@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
     Activity,
@@ -10,7 +11,8 @@ import {
     ShieldCheck,
 } from 'lucide-react';
 import newsArticles from '../data/newsArticles';
-import './Home.css';
+import api from '../services/api';
+import '../styles/Home.css';
 
 const features = [
     {
@@ -40,6 +42,23 @@ const waveform = [18, 30, 22, 42, 26, 52, 34, 61, 27, 47, 21, 38, 55, 29, 44, 20
 
 export default function Home() {
     const latestNews = newsArticles.slice(0, 3);
+    const [isAuthenticated, setIsAuthenticated] = useState(null);
+
+    useEffect(() => {
+        let isCurrent = true;
+
+        api.get('/users/me')
+            .then(() => {
+                if (isCurrent) setIsAuthenticated(true);
+            })
+            .catch(() => {
+                if (isCurrent) setIsAuthenticated(false);
+            });
+
+        return () => {
+            isCurrent = false;
+        };
+    }, []);
 
     return (
         <main className="home-page">
@@ -52,8 +71,11 @@ export default function Home() {
                         ca să ai informațiile importante într-un singur loc.
                     </p>
                     <div className="home-hero__actions">
-                        <Link className="home-button home-button--honey" to="/register">
-                            Începe cu BeeHealth <ArrowRight size={17} />
+                        <Link
+                            className="home-button home-button--honey"
+                            to={isAuthenticated ? '/dashboard' : '/register'}
+                        >
+                            {isAuthenticated ? 'Mergi la panou' : 'Începe cu BeeHealth'} <ArrowRight size={17} />
                         </Link>
                         <a className="home-text-link" href="#features">
                             Descoperă funcțiile <ChevronRight size={16} />
@@ -114,7 +136,9 @@ export default function Home() {
                             <span className="feature-card__number">{number}</span>
                             <h3>{title}</h3>
                             <p>{text}</p>
-                            <Link to="/register" className="feature-card__link">Vezi cum funcționează <ArrowRight size={15} /></Link>
+                            <Link to={isAuthenticated ? '/dashboard' : '/register'} className="feature-card__link">
+                                Vezi cum funcționează <ArrowRight size={15} />
+                            </Link>
                         </article>
                     ))}
                 </div>
@@ -125,7 +149,9 @@ export default function Home() {
                     <span className="home-kicker">UN FLUX SIMPLU</span>
                     <h2>De la semnal<br />la <em>acțiune.</em></h2>
                     <p>Tehnologia îți organizează informațiile; tu rămâi cel care cunoaște și îngrijește colonia.</p>
-                    <Link to="/register" className="home-text-link">Creează-ți contul <ArrowRight size={16} /></Link>
+                    <Link to={isAuthenticated ? '/dashboard' : '/register'} className="home-text-link">
+                        {isAuthenticated ? 'Deschide panoul' : 'Creează-ți contul'} <ArrowRight size={16} />
+                    </Link>
                 </div>
                 <div className="steps-list">
                     <article className="step-item"><span>01</span><div><h3>Înregistrează sau încarcă sunetul</h3><p>Asociază analiza cu un stup ori testează rapid un fișier audio.</p></div><AudioLines size={21} /></article>
@@ -140,7 +166,7 @@ export default function Home() {
                         <span className="home-kicker">DIN LUMEA ALBINELOR</span>
                         <h2>Noutăți pentru<br /><em>apicultori.</em></h2>
                     </div>
-                    <Link to="/#news" className="home-text-link">Vezi selecția <ArrowRight size={16} /></Link>
+                    <Link to="/news" className="home-text-link">Vezi selecția <ArrowRight size={16} /></Link>
                 </div>
                 <div className="news-preview-grid">
                     {latestNews.map((article) => (
@@ -155,17 +181,13 @@ export default function Home() {
                 </div>
             </section>
 
-            <section className="home-final-cta">
-                <div className="home-final-cta__mark"><Activity size={25} /></div>
-                <div><span className="home-kicker">BEEHEALTH</span><h2>Mai multă grijă.<br />Mai multă <em>claritate.</em></h2></div>
-                <Link className="home-button home-button--dark" to="/register">Creează un cont <ArrowRight size={17} /></Link>
-            </section>
-
-            <footer className="home-footer">
-                <Link className="site-brand" to="/"><span className="site-brand__mark"><Activity aria-hidden="true" /></span><span>BeeHealth<span className="site-brand__accent">.</span></span></Link>
-                <p>Un spațiu digital pentru o apicultură mai atentă.</p>
-                <span>© BeeHealth AI</span>
-            </footer>
+            {isAuthenticated === false && (
+                <section className="home-final-cta">
+                    <div className="home-final-cta__mark"><Activity size={25} /></div>
+                    <div><span className="home-kicker">BEEHEALTH</span><h2>Mai multă grijă.<br />Mai multă <em>claritate.</em></h2></div>
+                    <Link className="home-button home-button--dark" to="/register">Creează un cont <ArrowRight size={17} /></Link>
+                </section>
+            )}
         </main>
     );
 }
