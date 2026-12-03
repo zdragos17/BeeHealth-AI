@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import api from '../services/api';
@@ -7,8 +7,11 @@ export default function VerifyEmail() {
     const [searchParams] = useSearchParams();
     const [status, setStatus] = useState('loading');
     const [message, setMessage] = useState('Se verifică linkul…');
+    const hasRequested = useRef(false);
 
     useEffect(() => {
+        if (hasRequested.current) return;
+
         const token = searchParams.get('token');
 
         if (!token) {
@@ -16,6 +19,8 @@ export default function VerifyEmail() {
             setMessage('Linkul nu conține tokenul de verificare.');
             return;
         }
+
+        hasRequested.current = true;
 
         api.get('/auth/verify', { params: { token } })
             .then((response) => {

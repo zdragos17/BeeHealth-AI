@@ -1,20 +1,26 @@
+import os
 import subprocess
+import sys
 import time
 import requests
 
-SERVER_IP = "192.168.0.101"
-BASE_URL = f"http://{SERVER_IP}:8080/api/v1"
+BASE_URL = os.getenv("BEEHEALTH_API_URL", "http://localhost:8080/api/v1")
+USER_EMAIL = os.getenv("BEEHEALTH_EMAIL")
+USER_PASSWORD = os.getenv("BEEHEALTH_PASSWORD")
 
-USER_EMAIL = "dragos@student.utcluj.ro"
-USER_PASSWORD = "caine1234"
+if not USER_EMAIL or not USER_PASSWORD:
+    print("[EROARE CONFIG] Setează variabilele de mediu BEEHEALTH_EMAIL și BEEHEALTH_PASSWORD.")
+    sys.exit(1)
 
 AUDIO_SCAN_INTERVAL = 1800
 TELEMETRY_INTERVAL = 1800
+ALERTS_POLL_INTERVAL = 30
 
 TEMP_PATH = "/sys/bus/iio/devices/iio:device0/in_temp_input"
 HUM_PATH = "/sys/bus/iio/devices/iio:device0/in_humidityrelative_input"
 
 session = requests.Session()
+last_active_alert_ids = None
 
 
 def get_csrf_header():
@@ -45,6 +51,26 @@ def get_linked_hive():
             if h.get("raspberryConnected"):
                 return h
     return None
+
+
+def fetch_active_alerts(hive, force_print=False):
+    global last_active_alert_ids
+    hive_id = hive["id"]
+    res = session.get(f"{BASE_URL}/alerts/hive/{hive_id}", timeout=5)
+    if res.status_code == 200:
+        active_alerts = [a for a in res.json() if not a.get("resolved")]
+        current_ids = tuple(a.get("id") for a in active_alerts)
+        if force_print or current_ids != last_active_alert_ids:
+            last_active_alert_ids = current_ids
+            if not active_alerts:
+                print(f"[ALERTE ACTIVE] Stup #{hive_id}: 0 alerte nerezolvate.")
+            else:
+                print(f"[ALERTE ACTIVE] Stup #{hive_id}: {len(active_alerts)} alertă(e) nerezolvată(e):")
+                for a in active_alerts:
+                    print(f"  - [{a.get('severity')}] {a.get('alertType')}: {a.get('message')}")
+    elif res.status_code in (401, 403):
+        print("[AUTH] Sesiune expirată la verificarea alertelor, mă reloghez...")
+        login()
 
 
 def read_sensors():
@@ -113,6 +139,7 @@ def record_and_send(hive, trigger_source="AUTO"):
     if res.status_code == 200:
         data = res.json()
         print(f"[REZULTAT AI] Status: {data.get('status')} | Confidence: {data.get('confidence')} | Alertă creată: {data.get('alertCreated')}")
+        fetch_active_alerts(hive, force_print=True)
     elif res.status_code in (401, 403):
         print("[AUTH] Sesiune expirată, mă reloghez...")
         login()
@@ -126,9 +153,11 @@ if __name__ == "__main__":
         initial_hive = get_linked_hive()
         if initial_hive:
             send_sensor_data(initial_hive)
+            fetch_active_alerts(initial_hive, force_print=True)
 
         last_audio_scan = time.time()
         last_telemetry_scan = time.time()
+        last_alerts_poll = time.time()
 
         while True:
             try:
@@ -143,6 +172,7 @@ if __name__ == "__main__":
                         send_sensor_data(updated_hive)
                         last_audio_scan = time.time()
                         last_telemetry_scan = time.time()
+                        last_alerts_poll = time.time()
 
                     if now - last_audio_scan >= AUDIO_SCAN_INTERVAL:
                         record_and_send(hive, trigger_source="AUTO_AUDIO_30MIN")
@@ -151,6 +181,10 @@ if __name__ == "__main__":
                     if now - last_telemetry_scan >= TELEMETRY_INTERVAL:
                         send_sensor_data(hive)
                         last_telemetry_scan = time.time()
+
+                    if now - last_alerts_poll >= ALERTS_POLL_INTERVAL:
+                        fetch_active_alerts(hive)
+                        last_alerts_poll = time.time()
 
                 time.sleep(2)
             except KeyboardInterrupt:
