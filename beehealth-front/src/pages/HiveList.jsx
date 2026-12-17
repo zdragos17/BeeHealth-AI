@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Box, Activity, Plus, Loader2, X, AlertTriangle, CheckCircle2, HelpCircle, Droplets, Pencil, Trash2 } from 'lucide-react';
 import api from '../services/api';
+import { connectToAlerts } from '../services/notifications';
 
 export default function HiveList() {
     const { id } = useParams(); // Acesta este apiaryId (ID-ul stupinei)
@@ -30,6 +31,25 @@ export default function HiveList() {
         fetchHives();
         fetchTotalHarvest();
     }, [id]);
+
+    useEffect(() => {
+        const disconnect = connectToAlerts(null, (update) => {
+            if (!update || update.hiveId == null) return;
+            const targetId = Number(update.hiveId);
+
+            setHives((prevHives) =>
+                prevHives.map((hive) =>
+                    Number(hive.id) === targetId
+                        ? { ...hive, queenStatus: update.status }
+                        : hive
+                )
+            );
+        });
+
+        return () => {
+            disconnect?.();
+        };
+    }, []);
 
     const fetchHives = () => {
         api.get(`/hives/apiary/${id}`)
